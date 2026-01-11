@@ -1,0 +1,1010 @@
+<!-- templates/algorithms/dfs.html -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Поиск в глубину (DFS)</title>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #4a5568;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .main-content {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .input-section {
+            flex: 1;
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .visualization-section {
+            flex: 2;
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            height: 700px;
+        }
+        
+        #visualization-canvas {
+            width: 100%;
+            height: 500px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            background: white;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #4a5568;
+        }
+        
+        textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            resize: vertical;
+            min-height: 200px;
+        }
+        
+        select, input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 5px;
+        }
+        
+        .btn {
+            padding: 12px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+            width: 100%;
+            margin-top: 10px;
+        }
+        
+        .btn:hover {
+            background: #5a67d8;
+        }
+        
+        .results-section {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            margin-top: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .legend {
+            display: flex;
+            gap: 15px;
+            margin-top: 15px;
+            padding: 10px;
+            background: #f7fafc;
+            border-radius: 8px;
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+        }
+        
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            border: 2px solid white;
+        }
+        
+        .result-item {
+            background: #f7fafc;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+        }
+        
+        .result-title {
+            font-weight: bold;
+            color: #4a5568;
+            margin-bottom: 5px;
+        }
+        
+        .result-value {
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .control-btn {
+            padding: 8px 15px;
+            background: #e2e8f0;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            flex: 1;
+        }
+        
+        .back-link {
+            display: inline-block;
+            margin-top: 20px;
+            color: #667eea;
+            text-decoration: none;
+            font-weight: bold;
+            margin-right: 20px;
+        }
+        
+        .tree-structure {
+            font-family: monospace;
+            background: #f0fff4;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #48bb78;
+            margin-top: 10px;
+            white-space: pre;
+            overflow-x: auto;
+        }
+        
+        .tab-container {
+            margin-top: 20px;
+        }
+        
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid #e2e8f0;
+            margin-bottom: 20px;
+        }
+        
+        .tab {
+            padding: 10px 20px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            color: #718096;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px;
+            transition: all 0.3s;
+        }
+        
+        .tab.active {
+            color: #667eea;
+            border-bottom-color: #667eea;
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>
+                <span>🔍</span> Поиск в глубину (DFS)
+            </h1>
+            <p>Алгоритм поиска в глубину с классификацией рёбер и построением дерева обхода</p>
+        </header>
+        
+        <div class="main-content">
+            <div class="input-section">
+                <h3>Ввод данных</h3>
+                
+                <div class="tab-container">
+                    <div class="tabs">
+                        <button class="tab active" onclick="switchTab('input-tab')">Ввод графа</button>
+                        <button class="tab" onclick="switchTab('example-tab')">Примеры</button>
+                    </div>
+                    
+                    <div id="input-tab" class="tab-content active">
+                        <div class="form-group">
+                            <label>Данные графа (JSON):</label>
+                            <textarea id="graph-data">
+{
+  "edges": [
+    [1, 2],
+    [1, 6],
+    [2, 3],
+    [2, 4],
+    [2, 5],
+    [3, 1],
+    [3, 5],
+    [4, 5],
+    [5, 4],
+    [6, 7],
+    [7, 6]
+  ],
+  "vertices": [1, 2, 3, 4, 5, 6, 7]
+}
+                            </textarea>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>Направленный граф:</label>
+                            <select id="directed">
+                                <option value="true">Да</option>
+                                <option value="false">Нет</option>
+                            </select>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label>Стартовая вершина (опционально):</label>
+                            <input type="number" id="start-vertex" placeholder="Автоматически">
+                        </div>
+                        
+                        <button class="btn" onclick="runAlgorithm()">
+                            🚀 Запустить DFS
+                        </button>
+                    </div>
+                    
+                    <div id="example-tab" class="tab-content">
+                        <div class="form-group">
+                            <label>Выберите пример:</label>
+                            <select id="example-select" onchange="loadExample(this.value)">
+                                <option value="">-- Выберите пример --</option>
+                                <option value="small">Малый граф (4 вершины)</option>
+                                <option value="medium">Средний граф (7 вершин)</option>
+                                <option value="complex" selected>Сложный граф (7 вершин с циклами)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="legend" id="legend-container">
+                    <!-- Легенда будет заполнена через JS -->
+                </div>
+            </div>
+            
+            <div class="visualization-section">
+                <h3>Визуализация графа</h3>
+                <canvas id="visualization-canvas"></canvas>
+                
+                <div class="controls">
+                    <button class="control-btn" onclick="playAnimation()">▶ Воспроизвести</button>
+                    <button class="control-btn" onclick="pauseAnimation()">⏸ Пауза</button>
+                    <button class="control-btn" onclick="resetAnimation()">↺ Сбросить</button>
+                    <button class="control-btn" onclick="nextStep()">⏭ Следующий шаг</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="results-section">
+            <h3>Результаты DFS</h3>
+            <div id="results-container">
+                <!-- Результаты будут заполнены здесь -->
+            </div>
+        </div>
+        
+        <div>
+            <a href="/" class="back-link">← На главную</a>
+            <a href="/algorithms/" class="back-link">← Все алгоритмы</a>
+            <a href="/graph-builder/" class="back-link">← Построитель графов</a>
+        </div>
+    </div>
+
+    <script>
+        // Глобальные переменные
+        let visualizer = null;
+        let dfsResult = null;
+        let animationSteps = [];
+        let currentStep = 0;
+        let animationInterval = null;
+        let isPlaying = false;
+        
+        // Цвета для разных типов рёбер
+        const colors = {
+            tree: '#48bb78',    // Зелёный - древесные
+            back: '#f56565',    // Красный - обратные
+            forward: '#4299e1', // Синий - прямые
+            cross: '#ed8936',   // Оранжевый - перекрёстные
+            default: '#718096', // Серый - остальные
+            node: '#667eea',    // Основной цвет узла
+            nodeActive: '#9f7aea' // Фиолетовый - активный узел
+        };
+        
+        // Класс для визуализации графа с DFS
+        class DFSVisualizer {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.nodes = [];
+                this.edges = [];
+                this.treeEdges = new Set();
+                this.backEdges = new Set();
+                this.forwardEdges = new Set();
+                this.crossEdges = new Set();
+                this.nodePositions = {};
+                this.directed = true;
+                
+                this.nodeRadius = 25;
+                this.edgeWidth = 2;
+                this.treeEdgeWidth = 3;
+                
+                this.init();
+            }
+            
+            init() {
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+            }
+            
+            resizeCanvas() {
+                const parent = this.canvas.parentElement;
+                this.canvas.width = parent.clientWidth - 40;
+                this.canvas.height = parent.clientHeight - 180;
+                this.draw();
+            }
+            
+            setData(graphData, directed = true) {
+                this.directed = directed;
+                
+                if (graphData.nodes && graphData.edges) {
+                    this.nodes = graphData.nodes;
+                    this.edges = graphData.edges;
+                } else {
+                    // Если данные в другом формате, преобразуем их
+                    this.nodes = [];
+                    this.edges = [];
+                    
+                    // Преобразуем вершины
+                    if (graphData.vertices) {
+                        this.nodes = graphData.vertices.map(v => ({
+                            id: String(v),
+                            label: String(v)
+                        }));
+                    }
+                    
+                    // Преобразуем рёбра
+                    if (graphData.edges) {
+                        let edgeId = 1;
+                        this.edges = graphData.edges.map(edge => {
+                            if (Array.isArray(edge)) {
+                                return {
+                                    id: edgeId++,
+                                    from: String(edge[0]),
+                                    to: String(edge[1]),
+                                    weight: edge[2] || 1
+                                };
+                            } else {
+                                return {
+                                    id: edgeId++,
+                                    from: String(edge.from || edge.u),
+                                    to: String(edge.to || edge.v),
+                                    weight: edge.weight || 1
+                                };
+                            }
+                        });
+                    }
+                }
+                
+                // Располагаем узлы по кругу
+                this.calculateNodePositions();
+                this.draw();
+            }
+            
+            setDFSEdges(arcs) {
+                // Сбрасываем множества
+                this.treeEdges = new Set();
+                this.backEdges = new Set();
+                this.forwardEdges = new Set();
+                this.crossEdges = new Set();
+                
+                // Добавляем рёбра в соответствующие множества
+                arcs.tree?.forEach(edge => {
+                    const key = this.getEdgeKey(edge[0], edge[1]);
+                    this.treeEdges.add(key);
+                });
+                
+                arcs.back?.forEach(edge => {
+                    const key = this.getEdgeKey(edge[0], edge[1]);
+                    this.backEdges.add(key);
+                });
+                
+                arcs.forward?.forEach(edge => {
+                    const key = this.getEdgeKey(edge[0], edge[1]);
+                    this.forwardEdges.add(key);
+                });
+                
+                arcs.cross?.forEach(edge => {
+                    const key = this.getEdgeKey(edge[0], edge[1]);
+                    this.crossEdges.add(key);
+                });
+                
+                this.draw();
+            }
+            
+            getEdgeKey(u, v) {
+                // Для ориентированного графа учитываем направление
+                if (this.directed) {
+                    return `${u}-${v}`;
+                } else {
+                    // Для неориентированного неважно направление
+                    return `${Math.min(u, v)}-${Math.max(u, v)}`;
+                }
+            }
+            
+            calculateNodePositions() {
+                const centerX = this.canvas.width / 2;
+                const centerY = this.canvas.height / 2;
+                const radius = Math.min(this.canvas.width, this.canvas.height) * 0.35;
+                
+                this.nodes.forEach((node, index) => {
+                    const angle = (index / this.nodes.length) * 2 * Math.PI;
+                    this.nodePositions[node.id] = {
+                        x: centerX + radius * Math.cos(angle),
+                        y: centerY + radius * Math.sin(angle)
+                    };
+                });
+            }
+            
+            draw() {
+                // Очищаем canvas
+                this.ctx.fillStyle = '#ffffff';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // Рисуем рёбра
+                this.drawEdges();
+                
+                // Рисуем узлы
+                this.drawNodes();
+            }
+            
+            drawEdges() {
+                this.edges.forEach(edge => {
+                    const from = String(edge.from);
+                    const to = String(edge.to);
+                    
+                    const posFrom = this.nodePositions[from];
+                    const posTo = this.nodePositions[to];
+                    
+                    if (!posFrom || !posTo) return;
+                    
+                    // Определяем тип ребра
+                    const edgeKey = this.getEdgeKey(edge.from, edge.to);
+                    let edgeColor = colors.default;
+                    let edgeWidth = this.edgeWidth;
+                    
+                    if (this.treeEdges.has(edgeKey)) {
+                        edgeColor = colors.tree;
+                        edgeWidth = this.treeEdgeWidth;
+                    } else if (this.backEdges.has(edgeKey)) {
+                        edgeColor = colors.back;
+                    } else if (this.forwardEdges.has(edgeKey)) {
+                        edgeColor = colors.forward;
+                    } else if (this.crossEdges.has(edgeKey)) {
+                        edgeColor = colors.cross;
+                    }
+                    
+                    // Рисуем линию
+                    this.ctx.strokeStyle = edgeColor;
+                    this.ctx.lineWidth = edgeWidth;
+                    this.ctx.lineCap = 'round';
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(posFrom.x, posFrom.y);
+                    this.ctx.lineTo(posTo.x, posTo.y);
+                    this.ctx.stroke();
+                    
+                    // Рисуем стрелку для ориентированных графов
+                    if (this.directed) {
+                        this.drawArrow(posFrom, posTo, edgeColor);
+                    }
+                });
+            }
+            
+            drawArrow(from, to, color) {
+                // Вычисляем угол линии
+                const angle = Math.atan2(to.y - from.y, to.x - from.x);
+                const arrowSize = 10;
+                
+                // Вычисляем конечную точку стрелки (немного не доходя до узла)
+                const adjustedTo = {
+                    x: to.x - Math.cos(angle) * this.nodeRadius,
+                    y: to.y - Math.sin(angle) * this.nodeRadius
+                };
+                
+                // Рисуем стрелку
+                this.ctx.fillStyle = color;
+                this.ctx.beginPath();
+                this.ctx.moveTo(adjustedTo.x, adjustedTo.y);
+                this.ctx.lineTo(
+                    adjustedTo.x - arrowSize * Math.cos(angle - Math.PI / 6),
+                    adjustedTo.y - arrowSize * Math.sin(angle - Math.PI / 6)
+                );
+                this.ctx.lineTo(
+                    adjustedTo.x - arrowSize * Math.cos(angle + Math.PI / 6),
+                    adjustedTo.y - arrowSize * Math.sin(angle + Math.PI / 6)
+                );
+                this.ctx.closePath();
+                this.ctx.fill();
+            }
+            
+            drawNodes() {
+                this.nodes.forEach(node => {
+                    const pos = this.nodePositions[node.id];
+                    if (!pos) return;
+                    
+                    // Рисуем круг узла
+                    this.ctx.fillStyle = colors.node;
+                    this.ctx.beginPath();
+                    this.ctx.arc(pos.x, pos.y, this.nodeRadius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // Обводка
+                    this.ctx.strokeStyle = 'white';
+                    this.ctx.lineWidth = 3;
+                    this.ctx.stroke();
+                    
+                    // Текст (метка узла)
+                    this.ctx.fillStyle = 'white';
+                    this.ctx.font = 'bold 16px Arial';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    this.ctx.fillText(node.label, pos.x, pos.y);
+                });
+            }
+            
+            updateLegend() {
+                const legendContainer = document.getElementById('legend-container');
+                if (!legendContainer) return;
+                
+                const html = `
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: ${colors.tree};"></div>
+                        <span>Древесные рёбра (tree)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: ${colors.back};"></div>
+                        <span>Обратные рёбра (back)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: ${colors.forward};"></div>
+                        <span>Прямые рёбра (forward)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: ${colors.cross};"></div>
+                        <span>Перекрёстные рёбра (cross)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: ${colors.node};"></div>
+                        <span>Вершина графа</span>
+                    </div>
+                `;
+                
+                legendContainer.innerHTML = html;
+            }
+        }
+        
+        // Загрузка примера
+        function loadExample(type) {
+            const examples = {
+                small: {
+                    edges: [[1,2], [2,3], [3,4], [4,1]],
+                    vertices: [1,2,3,4]
+                },
+                medium: {
+                    edges: [
+                        [1,2], [2,3], [3,1],
+                        [3,4], [4,5], [5,3],
+                        [5,6], [6,7], [7,5]
+                    ],
+                    vertices: [1,2,3,4,5,6,7]
+                },
+                complex: {
+                    edges: [
+                        [1,2], [1,6],
+                        [2,3], [2,4], [2,5],
+                        [3,1], [3,5],
+                        [4,5],
+                        [5,4],
+                        [6,7],
+                        [7,6]
+                    ],
+                    vertices: [1,2,3,4,5,6,7]
+                }
+            };
+            
+            const example = examples[type];
+            if (example) {
+                document.getElementById('graph-data').value = JSON.stringify(example, null, 2);
+                document.getElementById('example-select').value = type;
+            }
+        }
+        
+        // Запуск алгоритма
+        async function runAlgorithm() {
+            try {
+                // Парсим данные
+                const graphDataText = document.getElementById('graph-data').value;
+                let data;
+                try {
+                    data = JSON.parse(graphDataText);
+                } catch (e) {
+                    alert('Неверный формат JSON: ' + e.message);
+                    return;
+                }
+                
+                // Добавляем параметры
+                const directed = document.getElementById('directed').value === 'true';
+                data.directed = directed;
+                
+                const startVertex = document.getElementById('start-vertex').value;
+                if (startVertex) {
+                    data.start_vertex = parseInt(startVertex);
+                }
+                
+                // Отправляем запрос через универсальный API
+                const response = await fetch('/api/run-algorithm/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    },
+                    body: JSON.stringify({
+                        algorithm: 'dfs',
+                        ...data
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    dfsResult = result.result;
+                    displayResults(dfsResult);
+                    initVisualization(dfsResult);
+                } else {
+                    alert('Ошибка: ' + result.error);
+                }
+                
+            } catch (error) {
+                alert('Ошибка при выполнении алгоритма: ' + error.message);
+            }
+        }
+        
+        // Инициализация визуализации
+        function initVisualization(result) {
+            const canvas = document.getElementById('visualization-canvas');
+            
+            // Создаём визуализатор
+            visualizer = new DFSVisualizer(canvas);
+            
+            // Получаем данные графа
+            let graphData;
+            if (result.builder_graph) {
+                graphData = result.builder_graph;
+                visualizer.setData(graphData, result.builder_graph.directed || true);
+            } else if (result.visualization) {
+                graphData = {
+                    nodes: result.visualization.nodes?.map(n => ({ id: String(n), label: String(n) })) || [],
+                    edges: result.visualization.edges?.map((e, i) => ({
+                        id: i + 1,
+                        from: String(e[0]),
+                        to: String(e[1]),
+                        weight: e[2] || 1
+                    })) || []
+                };
+                visualizer.setData(graphData, result.visualization.directed || true);
+            } else {
+                // Создаем базовый граф из вершин и рёбер
+                const vertices = result.vertices || Object.keys(result.num || {});
+                const edges = result.edges || [];
+                
+                graphData = {
+                    nodes: vertices.map(v => ({ id: String(v), label: String(v) })),
+                    edges: edges.map((e, i) => ({
+                        id: i + 1,
+                        from: String(e[0]),
+                        to: String(e[1]),
+                        weight: e[2] || 1
+                    }))
+                };
+                visualizer.setData(graphData, true);
+            }
+            
+            // Устанавливаем рёбра DFS
+            if (result.arcs) {
+                visualizer.setDFSEdges(result.arcs);
+            }
+            
+            // Обновляем легенду
+            visualizer.updateLegend();
+            
+            window.visualizer = visualizer;
+        }
+        
+        // Отображение результатов
+        function displayResults(result) {
+            const container = document.getElementById('results-container');
+            let html = '';
+            
+            // Основная информация
+            html += `
+                <div class="result-item">
+                    <div class="result-title">📊 Основные результаты</div>
+                    <div class="result-value">
+Порядок обхода: ${JSON.stringify(result.dfs_order || [], null, 2)}
+Компоненты связности: ${JSON.stringify(result.components || [], null, 2)}
+Содержит циклы: ${result.has_cycles ? 'Да' : 'Нет'}
+Корни поиска: ${JSON.stringify(result.roots || [], null, 2)}
+                    </div>
+                </div>
+            `;
+            
+            // Дерево обхода (ftr - предки)
+            if (result.ftr) {
+                const treeStructure = buildTreeStructure(result);
+                html += `
+                    <div class="result-item">
+                        <div class="result-title">🌳 Дерево обхода DFS</div>
+                        <div class="tree-structure">
+${formatTreeStructure(treeStructure)}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // Классификация рёбер
+            if (result.arcs) {
+                html += `
+                    <div class="result-item">
+                        <div class="result-title">🔗 Классификация рёбер</div>
+                        <div class="result-value">
+Древесные (tree, ${result.arcs.tree?.length || 0}): ${JSON.stringify(result.arcs.tree || [], null, 2)}
+Обратные (back, ${result.arcs.back?.length || 0}): ${JSON.stringify(result.arcs.back || [], null, 2)}
+Прямые (forward, ${result.arcs.forward?.length || 0}): ${JSON.stringify(result.arcs.forward || [], null, 2)}
+Перекрёстные (cross, ${result.arcs.cross?.length || 0}): ${JSON.stringify(result.arcs.cross || [], null, 2)}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // Статистика
+            if (result.statistics) {
+                html += `
+                    <div class="result-item">
+                        <div class="result-title">📈 Статистика</div>
+                        <div class="result-value">
+${JSON.stringify(result.statistics, null, 2)}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // Времена входа/выхода
+            if (result.tn && result.tk) {
+                html += `
+                    <div class="result-item">
+                        <div class="result-title">⏱ Времена обхода</div>
+                        <div class="result-value">
+Время входа (tn): ${JSON.stringify(result.tn, null, 2)}
+Время выхода (tk): ${JSON.stringify(result.tk, null, 2)}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // Номера глубины
+            if (result.num) {
+                html += `
+                    <div class="result-item">
+                        <div class="result-title">🔢 Номера глубины</div>
+                        <div class="result-value">
+${JSON.stringify(result.num, null, 2)}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            // Предки
+            if (result.ftr) {
+                html += `
+                    <div class="result-item">
+                        <div class="result-title">👨‍👦 Предки (ftr)</div>
+                        <div class="result-value">
+${JSON.stringify(result.ftr, null, 2)}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            container.innerHTML = html;
+        }
+        
+        // Построение структуры дерева из предков (ftr)
+        function buildTreeStructure(result) {
+            const tree = {};
+            const vertices = result.vertices || Object.keys(result.num || {});
+            
+            // Инициализируем дерево
+            vertices.forEach(v => {
+                tree[v] = { children: [] };
+            });
+            
+            // Добавляем детей на основе ftr (предков)
+            if (result.ftr) {
+                Object.entries(result.ftr).forEach(([child, parent]) => {
+                    if (parent && parent !== 0 && parent !== child) {
+                        if (tree[parent]) {
+                            tree[parent].children.push(child);
+                        }
+                    }
+                });
+            }
+            
+            // Находим корни (вершины без предков или с parent=0)
+            const roots = vertices.filter(v => {
+                const parent = result.ftr?.[v];
+                return !parent || parent === 0 || parent === v;
+            });
+            
+            return { tree, roots };
+        }
+        
+        // Форматирование дерева для отображения
+        function formatTreeStructure(treeData) {
+            const { tree, roots } = treeData;
+            let result = '';
+            
+            function formatNode(vertex, prefix = '', isLast = true) {
+                const node = tree[vertex];
+                if (!node) return '';
+                
+                result += prefix + (isLast ? '└── ' : '├── ') + vertex + '\n';
+                
+                const childPrefix = prefix + (isLast ? '    ' : '│   ');
+                node.children.forEach((child, index) => {
+                    const childIsLast = index === node.children.length - 1;
+                    formatNode(child, childPrefix, childIsLast);
+                });
+            }
+            
+            roots.forEach((root, index) => {
+                const isLastRoot = index === roots.length - 1;
+                formatNode(root, '', isLastRoot);
+            });
+            
+            return result || 'Дерево не найдено';
+        }
+        
+        // Функции управления анимацией
+        function playAnimation() {
+            if (isPlaying || !animationSteps.length) return;
+            
+            isPlaying = true;
+            animationInterval = setInterval(() => {
+                if (currentStep >= animationSteps.length - 1) {
+                    pauseAnimation();
+                    return;
+                }
+                nextStep();
+            }, 1000);
+        }
+        
+        function pauseAnimation() {
+            isPlaying = false;
+            if (animationInterval) {
+                clearInterval(animationInterval);
+                animationInterval = null;
+            }
+        }
+        
+        function resetAnimation() {
+            pauseAnimation();
+            currentStep = 0;
+            // Здесь можно сбросить визуализацию к начальному состоянию
+        }
+        
+        function nextStep() {
+            if (currentStep < animationSteps.length - 1) {
+                currentStep++;
+                // Здесь можно обновить визуализацию на текущий шаг
+            }
+        }
+        
+        // Вспомогательная функция для получения CSRF токена
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+        
+        // Функция переключения вкладок
+        function switchTab(tabName) {
+            // Убираем активный класс со всех вкладок
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            // Активируем выбранную вкладку
+            document.querySelector(`button[onclick="switchTab('${tabName}')"]`).classList.add('active');
+            document.getElementById(tabName).classList.add('active');
+        }
+        
+        // Инициализация при загрузке страницы
+        document.addEventListener('DOMContentLoaded', function() {
+            // Загружаем пример по умолчанию
+            loadExample('complex');
+            
+            // Настраиваем обработчик изменения в примерах
+            document.getElementById('example-select').addEventListener('change', function() {
+                loadExample(this.value);
+            });
+        });
+    </script>
+</body>
+</html>

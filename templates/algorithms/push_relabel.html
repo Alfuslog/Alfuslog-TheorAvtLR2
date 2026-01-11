@@ -1,0 +1,575 @@
+{% extends 'algorithms/base_algorithm.html' %}
+
+{% block title %}Алгоритм проталкивания предпотока{% endblock %}
+
+{% block header %}Алгоритм проталкивания предпотока - Максимальный поток{% endblock %}
+
+{% block description %}
+Нахождение максимального потока в транспортной сети с использованием алгоритма проталкивания предпотока
+{% endblock %}
+
+{% block input_form %}
+<div class="form-group">
+    <label for="source">Исток (source):</label>
+    <input type="number" id="source" value="0" required>
+</div>
+
+<div class="form-group">
+    <label for="sink">Сток (sink):</label>
+    <input type="number" id="sink" value="5" required>
+</div>
+
+<div class="form-group">
+    <label for="graphInput">Ввод графа (JSON):</label>
+    <textarea id="graphInput" rows="12" placeholder='{
+  "edges": [
+    [0, 1, 16],
+    [0, 2, 13],
+    [1, 2, 10],
+    [1, 3, 12],
+    [2, 1, 4],
+    [2, 4, 14],
+    [3, 2, 9],
+    [3, 5, 20],
+    [4, 3, 7],
+    [4, 5, 4]
+  ],
+  "vertices": [0, 1, 2, 3, 4, 5]
+}'></textarea>
+    <small>Формат: {"edges": [[начало, конец, пропускная способность], ...], "vertices": [...]}</small>
+</div>
+
+<div class="form-group">
+    <button class="btn btn-secondary" onclick="loadExample()">Загрузить пример</button>
+</div>
+
+<div class="form-group">
+    <button class="btn btn-success" onclick="runPushRelabel()">Найти максимальный поток</button>
+</div>
+{% endblock %}
+
+{% block results %}
+<p>Здесь будут отображены результаты алгоритма проталкивания предпотока...</p>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Визуализатор для алгоритма проталкивания предпотока
+    class PushRelabelVisualizer extends BaseVisualizer {
+        constructor() {
+            super();
+            this.source = 0;
+            this.sink = 5;
+            this.flow = {};
+            this.capacity = {};
+            this.height = {};
+            this.excess = {};
+            this.steps = [];
+            
+            this.colors = {
+                node: '#667eea',
+                nodeSource: '#48bb78',
+                nodeSink: '#f56565',
+                nodeActive: '#ed8936',
+                edge: '#a0aec0',
+                edgeSaturated: '#38a169',
+                edgeWithFlow: '#4299e1',
+                text: 'white'
+            };
+            
+            this.nodeRadius = 25;
+            this.init();
+        }
+        
+        init() {
+            window.addEventListener('resize', () => {
+                this.width = this.canvas.width = this.canvas.parentElement.clientWidth - 40;
+                this.height = this.canvas.height = this.canvas.parentElement.clientHeight - 80;
+                this.draw();
+            });
+            
+            this.updateLegend([
+                { color: '#48bb78', label: 'Исток' },
+                { color: '#f56565', label: 'Сток' },
+                { color: '#ed8936', label: 'Активная вершина' },
+                { color: '#667eea', label: 'Обычная вершина' },
+                { color: '#38a169', label: 'Насыщенное ребро' },
+                { color: '#4299e1', label: 'Ребро с потоком' },
+                { color: '#a0aec0', label: 'Свободное ребро' }
+            ]);
+        }
+        
+        setData(graphData, pushRelabelResult, source, sink) {
+            this.graphData = graphData;
+            this.result = pushRelabelResult;
+            this.source = source;
+            this.sink = sink;
+            this.maxFlow = pushRelabelResult.maxFlow || 0;
+            this.flowMatrix = pushRelabelResult.flow_matrix || [];
+            this.residualGraph = pushRelabelResult.residual_graph || [];
+            this.minCut = pushRelabelResult.min_cut || {};
+            
+            // Строим узлы из вершин
+            this.nodes = [];
+            const vertices = graphData.vertices || this.extractVertices(graphData.edges);
+            
+            // Располагаем исток слева, сток справа, остальные посередине
+            vertices.forEach((vertex, index) => {
+                let x, y;
+                
+                if (vertex == source) {
+                    x = 100;
+                    y = this.height / 2;
+                } else if (vertex == sink) {
+                    x = this.width - 100;
+                    y = this.height / 2;
+                } else {
+                    const middleVertices = vertices.filter(v => v != source && v != sink);
+                    const idx = middleVertices.indexOf(vertex);
+                    const spacing = (this.height - 200) / (middleVertices.length + 1);
+                    x = this.width / 2;
+                    y = 100 + spacing * (idx + 1);
+                }
+                
+                this.nodes.push({
+                    id: vertex,
+                    label: String(vertex),
+                    x: x,
+                    y: y,
+                    height: 0,
+                    excess: 0
+                });
+            });
+            
+            // Строим все ребра
+            this.edges = (graphData.edges || []).map(edge => ({
+                id: `${edge[0]}-${edge[1]}`,
+                from: edge[0],
+                to: edge[1],
+                capacity: edge[2],
+                flow: 0,
+                residual: edge[2]
+            }));
+            
+            // Обновляем потоки из результата
+            if (this.flowMatrix && this.flowMatrix.length > 0) {
+                for (let i = 0; i < this.flowMatrix.length; i++) {
+                    for (let j = 0; j < this.flowMatrix[i].length; j++) {
+                        const flow = this.flowMatrix[i][j];
+                        if (flow > 0) {
+                            const edge = this.edges.find(e => e.from == i && e.to == j);
+                            if (edge) {
+                                edge.flow = flow;
+                                edge.residual = edge.capacity - flow;
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Генерируем шаги анимации
+            this.generateAnimationSteps();
+            
+            // Обновляем статистику
+            this.updateStats({
+                'Вершин': vertices.length,
+                'Ребер': this.edges.length,
+                'Макс. поток': this.maxFlow,
+                'Исток': source,
+                'Сток': sink
+            });
+            
+            this.draw();
+        }
+        
+        extractVertices(edges) {
+            const vertices = new Set();
+            edges.forEach(edge => {
+                vertices.add(edge[0]);
+                vertices.add(edge[1]);
+            });
+            return Array.from(vertices).sort((a, b) => a - b);
+        }
+        
+        generateAnimationSteps() {
+            this.animationSteps = [];
+            
+            // Шаг 0: начальное состояние
+            this.animationSteps.push({
+                description: 'Начальное состояние: инициализация высот и предпотока',
+                activeNodes: [this.source],
+                heights: {},
+                excess: {},
+                flows: {},
+                step: 0
+            });
+            
+            // Упрощенные шаги для демонстрации
+            for (let i = 1; i <= 10; i++) {
+                this.animationSteps.push({
+                    description: `Шаг ${i}: проталкивание потока и подъем высот`,
+                    activeNodes: this.getRandomActiveNodes(),
+                    heights: this.generateRandomHeights(),
+                    excess: this.generateRandomExcess(),
+                    flows: this.generateRandomFlows(),
+                    step: i
+                });
+            }
+            
+            // Финальный шаг
+            this.animationSteps.push({
+                description: `Алгоритм завершен. Максимальный поток: ${this.maxFlow}`,
+                activeNodes: [],
+                heights: {},
+                excess: {},
+                flows: this.getFinalFlows(),
+                step: 11
+            });
+        }
+        
+        getRandomActiveNodes() {
+            const active = [];
+            this.nodes.forEach(node => {
+                if (node.id !== this.source && node.id !== this.sink && Math.random() > 0.5) {
+                    active.push(node.id);
+                }
+            });
+            return active;
+        }
+        
+        generateRandomHeights() {
+            const heights = {};
+            this.nodes.forEach(node => {
+                heights[node.id] = node.id === this.source ? this.nodes.length : Math.floor(Math.random() * 5);
+            });
+            return heights;
+        }
+        
+        generateRandomExcess() {
+            const excess = {};
+            this.nodes.forEach(node => {
+                if (node.id !== this.source && node.id !== this.sink) {
+                    excess[node.id] = Math.floor(Math.random() * 10);
+                }
+            });
+            return excess;
+        }
+        
+        generateRandomFlows() {
+            const flows = {};
+            this.edges.forEach(edge => {
+                if (Math.random() > 0.3) {
+                    flows[edge.id] = Math.min(edge.capacity, Math.floor(Math.random() * edge.capacity));
+                }
+            });
+            return flows;
+        }
+        
+        getFinalFlows() {
+            const flows = {};
+            this.edges.forEach(edge => {
+                flows[edge.id] = edge.flow;
+            });
+            return flows;
+        }
+        
+        draw() {
+            super.draw();
+            const step = this.animationSteps[this.currentStep];
+            
+            // Рисуем ребра
+            this.edges.forEach(edge => {
+                const fromNode = this.nodes.find(n => n.id === edge.from);
+                const toNode = this.nodes.find(n => n.id === edge.to);
+                
+                if (!fromNode || !toNode) return;
+                
+                // Определяем цвет и ширину ребра
+                let color = this.colors.edge;
+                let lineWidth = 2;
+                let flow = step ? (step.flows[edge.id] || 0) : edge.flow;
+                let saturation = flow / edge.capacity;
+                
+                if (saturation > 0) {
+                    color = this.colors.edgeWithFlow;
+                    lineWidth = 2 + saturation * 3;
+                }
+                
+                if (saturation >= 1) {
+                    color = this.colors.edgeSaturated;
+                }
+                
+                this.drawEdge(fromNode, toNode, edge.capacity, flow, color, lineWidth);
+            });
+            
+            // Рисуем узлы
+            this.nodes.forEach(node => {
+                // Определяем цвет узла
+                let color = this.colors.node;
+                let isSource = node.id == this.source;
+                let isSink = node.id == this.sink;
+                let isActive = step && step.activeNodes.includes(node.id);
+                
+                if (isSource) {
+                    color = this.colors.nodeSource;
+                } else if (isSink) {
+                    color = this.colors.nodeSink;
+                } else if (isActive) {
+                    color = this.colors.nodeActive;
+                }
+                
+                const height = step ? (step.heights[node.id] || 0) : 0;
+                const excess = step ? (step.excess[node.id] || 0) : 0;
+                
+                this.drawNode(node, color, height, excess);
+            });
+            
+            // Отображаем информацию о текущем шаге
+            if (step) {
+                this.drawStepInfo(step.description, step.step);
+            }
+        }
+        
+        drawNode(node, color, height = 0, excess = 0) {
+            // Основной круг
+            this.ctx.beginPath();
+            this.ctx.arc(node.x, node.y, this.nodeRadius, 0, Math.PI * 2);
+            this.ctx.fillStyle = color;
+            this.ctx.fill();
+            this.ctx.strokeStyle = '#5a67d8';
+            this.ctx.lineWidth = 2;
+            this.ctx.stroke();
+            
+            // Метка вершины
+            this.ctx.fillStyle = this.colors.text;
+            this.ctx.font = 'bold 16px Arial';
+            this.ctx.textAlign = 'center';
+            this.ctx.textBaseline = 'middle';
+            this.ctx.fillText(node.label, node.x, node.y);
+            
+            // Высота вершины
+            if (height > 0) {
+                this.ctx.fillStyle = '#4a5568';
+                this.ctx.font = '12px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'top';
+                this.ctx.fillText(`h=${height}`, node.x, node.y + this.nodeRadius + 5);
+            }
+            
+            // Избыток
+            if (excess > 0 && node.id !== this.source && node.id !== this.sink) {
+                this.ctx.fillStyle = '#f56565';
+                this.ctx.font = '12px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'bottom';
+                this.ctx.fillText(`e=${excess}`, node.x, node.y - this.nodeRadius - 5);
+            }
+        }
+        
+        drawEdge(fromNode, toNode, capacity, flow, color, width = 2) {
+            // Стрелка
+            const angle = Math.atan2(toNode.y - fromNode.y, toNode.x - fromNode.x);
+            const arrowLength = 15;
+            const arrowAngle = Math.PI / 6;
+            
+            // Линия до начала стрелки
+            const endX = toNode.x - (this.nodeRadius + arrowLength) * Math.cos(angle);
+            const endY = toNode.y - (this.nodeRadius + arrowLength) * Math.sin(angle);
+            
+            this.ctx.beginPath();
+            this.ctx.moveTo(fromNode.x, fromNode.y);
+            this.ctx.lineTo(endX, endY);
+            this.ctx.strokeStyle = color;
+            this.ctx.lineWidth = width;
+            this.ctx.stroke();
+            
+            // Стрелка
+            this.ctx.beginPath();
+            this.ctx.moveTo(toNode.x, toNode.y);
+            this.ctx.lineTo(
+                toNode.x - arrowLength * Math.cos(angle - arrowAngle),
+                toNode.y - arrowLength * Math.sin(angle - arrowAngle)
+            );
+            this.ctx.lineTo(
+                toNode.x - arrowLength * Math.cos(angle + arrowAngle),
+                toNode.y - arrowLength * Math.sin(angle + arrowAngle)
+            );
+            this.ctx.closePath();
+            this.ctx.fillStyle = color;
+            this.ctx.fill();
+            
+            // Пропускная способность и поток
+            const midX = (fromNode.x + toNode.x) / 2;
+            const midY = (fromNode.y + toNode.y) / 2;
+            
+            // Фон для текста
+            this.ctx.fillStyle = 'white';
+            this.ctx.fillRect(midX - 30, midY - 15, 60, 30);
+            
+            this.ctx.fillStyle = '#4a5568';
+            this.ctx.font = 'bold 12px Arial';
+            this.ctx.textAlign = 'center';
+            this.ctx.textBaseline = 'middle';
+            this.ctx.fillText(`${flow}/${capacity}`, midX, midY);
+        }
+        
+        drawStepInfo(description, step) {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            this.ctx.fillRect(10, 10, 500, 50);
+            
+            this.ctx.fillStyle = 'white';
+            this.ctx.font = '14px Arial';
+            this.ctx.textAlign = 'left';
+            this.ctx.textBaseline = 'top';
+            this.ctx.fillText(`Шаг: ${step}`, 20, 20);
+            this.ctx.fillText(description, 20, 40);
+        }
+    }
+
+    // Инициализация визуализатора
+    document.addEventListener('DOMContentLoaded', function() {
+        window.visualizer = new PushRelabelVisualizer();
+    });
+
+    // Функции для работы с алгоритмом
+    function loadExample() {
+        const example = {
+            "edges": [
+                [0, 1, 16],
+                [0, 2, 13],
+                [1, 2, 10],
+                [1, 3, 12],
+                [2, 1, 4],
+                [2, 4, 14],
+                [3, 2, 9],
+                [3, 5, 20],
+                [4, 3, 7],
+                [4, 5, 4]
+            ],
+            "vertices": [0, 1, 2, 3, 4, 5]
+        };
+        
+        document.getElementById('graphInput').value = JSON.stringify(example, null, 2);
+        document.getElementById('source').value = "0";
+        document.getElementById('sink').value = "5";
+    }
+
+    async function runPushRelabel() {
+        const graphInput = document.getElementById('graphInput').value;
+        const source = parseInt(document.getElementById('source').value);
+        const sink = parseInt(document.getElementById('sink').value);
+        
+        if (isNaN(source) || isNaN(sink)) {
+            alert('Пожалуйста, укажите корректные номера истока и стока');
+            return;
+        }
+        
+        showLoading(true);
+        
+        try {
+            const graphData = JSON.parse(graphInput);
+            graphData.source = source;
+            graphData.sink = sink;
+            console.log(44444);
+            // Отправляем запрос на сервер
+            const response = await fetch('/api/push-relabel/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify(graphData)
+            });
+            
+            const result = await response.json();
+            console.log(12321123213);
+            if (result.success) {
+                // Устанавливаем данные в визуализатор
+                window.visualizer.setData(graphData, result.result, source, sink);
+                console.log(result.result)
+                // Отображаем результаты
+                showPushRelabelResults(result.result, source, sink);
+            } else {
+                showError(result.error);
+            }
+        } catch (error) {
+            showError(error.message);
+        }
+    }
+
+    function showPushRelabelResults(data, source, sink) {
+        let html = '';
+        console.log(data)
+        // Основная информация
+        html += `
+            <div class="result-item">
+                <div class="result-title">Исток → Сток:</div>
+                <div class="result-value">${source} → ${sink}</div>
+            </div>
+            
+            <div class="result-item">
+                <div class="result-title">Максимальный поток:</div>
+                <div class="result-value">${data.maxFlow || 0}</div>
+            </div>
+        `;
+        console.log(data)
+        // Минимальный разрез
+        if (data.min_cut) {
+            html += `
+                <div class="result-item">
+                    <div class="result-title">Минимальный разрез:</div>
+                    <div class="result-value">
+                        Вес разреза: ${data.min_cut.capacity || 0}<br>
+                        Вершины в доле S: ${JSON.stringify(data.min_cut.reachable || [])}
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Матрица потока
+        html += `
+            <div class="result-item">
+                <div class="result-title">Матрица потока:</div>
+                <div class="result-value">
+        `;
+        
+        if (data.flow_matrix && Array.isArray(data.flow_matrix)) {
+            data.flow_matrix.forEach((row, i) => {
+                const rowStr = row.map((flow, j) => flow > 0 ? `${i}→${j}:${flow}` : '').filter(x => x).join(', ');
+                if (rowStr) {
+                    html += `Вершина ${i}: ${rowStr}<br>`;
+                }
+            });
+        }
+        
+        html += `
+                </div>
+            </div>
+        `;
+        
+        // Остаточная сеть
+        html += `
+            <div class="result-item">
+                <div class="result-title">Остаточные пропускные способности:</div>
+                <div class="result-value">
+        `;
+        
+        if (data.residual_graph && Array.isArray(data.residual_graph)) {
+            data.residual_graph.forEach((row, i) => {
+                const rowStr = row.map((cap, j) => cap > 0 ? `${i}→${j}:${cap}` : '').filter(x => x).join(', ');
+                if (rowStr) {
+                    html += `Вершина ${i}: ${rowStr}<br>`;
+                }
+            });
+        }
+        
+        html += `
+                </div>
+            </div>
+        `;
+        
+        document.getElementById('results-container').innerHTML = html;
+        showLoading(false);
+    }
+</script>
+{% endblock %}

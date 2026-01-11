@@ -1,0 +1,302 @@
+<!-- templates/algorithms/kruskal.html -->
+{% extends 'algorithms/base_algorithm.html' %}
+
+{% block title %}Алгоритм Краскала - Алгоритмы на графах{% endblock %}
+
+{% block header_icon %}🌳{% endblock %}
+{% block header_title %}Алгоритм Краскала{% endblock %}
+{% block complexity %}O(E log E){% endblock %}
+
+{% block description %}
+Алгоритм Краскала — алгоритм построения минимального остовного дерева взвешенного неориентированного графа.
+Находит подмножество рёбер, соединяющих все вершины, с минимальным суммарным весом.
+{% endblock %}
+
+{% block explanation %}
+<div class="explanation-text">
+    Алгоритм Краскала выполняет следующие шаги:
+</div>
+<div class="explanation-list">
+    <li>Сортирует все рёбра по возрастанию веса</li>
+    <li>Инициализирует систему непересекающихся множеств (DSU)</li>
+    <li>Последовательно добавляет рёбра в порядке возрастания веса</li>
+    <li>Пропускает рёбра, которые создают цикл (вершины уже в одном множестве)</li>
+    <li>Останавливается, когда добавлено V-1 ребро</li>
+</div>
+{% endblock %}
+
+{% block input_form %}
+<div class="form-group">
+    <label for="graph-data">Данные графа (JSON):</label>
+    <textarea id="graph-data" rows="8" placeholder='{"edges": [[1,2,3], [2,3,5], ...], "vertices": [1,2,3, ...]}'>
+{
+  "edges": [
+    [1, 2, 2],
+    [1, 4, 4],
+    [2, 4, 1],
+    [3, 5, 5],
+    [3, 6, 3],
+    [5, 6, 4],
+    [2, 3, 7],
+    [2, 5, 2],
+    [4, 5, 6],
+    [4, 7, 8]
+  ],
+  "vertices": [1, 2, 3, 4, 5, 6, 7]
+}
+    </textarea>
+    <div class="error" id="data-error"></div>
+</div>
+
+<button class="btn btn-success" onclick="runAlgorithm()">
+    <span>🚀</span> Найти минимальный остов
+</button>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const algorithmName = 'kruskal';
+    
+    // Загрузка примера
+    async function loadExample(type) {
+        const examples = {
+            small: {
+                edges: [[1,2,3], [1,3,1], [2,3,2], [2,4,5], [3,4,4]],
+                vertices: [1,2,3,4]
+            },
+            medium: {
+                edges: [
+                    [1,2,7], [1,3,9], [1,6,14],
+                    [2,3,10], [2,4,15],
+                    [3,4,11], [3,6,2],
+                    [4,5,6], [5,6,9]
+                ],
+                vertices: [1,2,3,4,5,6]
+            },
+            complex: {
+                edges: [
+                    [1,2,2], [1,4,4],
+                    [2,4,1], [3,5,5],
+                    [3,6,3], [5,6,4],
+                    [2,3,7], [2,5,2],
+                    [4,5,6], [4,7,8]
+                ],
+                vertices: [1,2,3,4,5,6,7]
+            }
+        };
+        
+        const example = examples[type];
+        if (example) {
+            document.getElementById('graph-data').value = JSON.stringify(example, null, 2);
+            document.getElementById('data-error').textContent = '';
+        }
+    }
+    
+    // Запуск алгоритма
+    async function runAlgorithm() {
+        try {
+            showLoading(true);
+            clearActionLog();
+            
+            const graphDataText = document.getElementById('graph-data').value;
+            let data;
+            try {
+                data = JSON.parse(graphDataText);
+            } catch (e) {
+                throw new Error('Неверный формат JSON: ' + e.message);
+            }
+            
+            const response = await fetch('/api/kruskal/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify(data)
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                algorithmResult = result.result;
+                displayResults(algorithmResult);
+                initVisualization(algorithmResult);
+                createAnimationSteps(algorithmResult);
+            } else {
+                throw new Error(result.error);
+            }
+            
+        } catch (error) {
+            document.getElementById('data-error').textContent = error.message;
+            showError(error.message);
+        } finally {
+            showLoading(false);
+        }
+    }
+    
+    // Отображение результатов
+    function displayResults(result) {
+        const container = document.getElementById('results-container');
+        let html = '';
+        
+        html += `
+            <div class="result-item">
+                <div class="result-title">🌳 Минимальный остов</div>
+                <div class="result-value">
+Общий вес: ${result.total_weight}
+Количество рёбер в MST: ${result.mst_edges?.length || 0}
+Рёбра MST:
+${JSON.stringify(result.mst_edges || [], null, 2)}
+                </div>
+            </div>
+            
+            <div class="result-item">
+                <div class="result-title">📈 Статистика</div>
+                <div class="result-value">
+${JSON.stringify(result.statistics || {}, null, 2)}
+                </div>
+            </div>
+        `;
+        
+        container.innerHTML = html;
+    }
+    
+    // Инициализация визуализации
+    function initVisualization(result) {
+        const graphData = {
+            vertices: result.visualization?.nodes || result.vertices || [],
+            edges: result.visualization?.edges || result.edges || []
+        };
+        
+        initGraphVisualization(graphData);
+        updateLegend([
+            { color: colors.nodeDefault, label: 'Вершина' },
+            { color: colors.edgeInMST, label: 'Ребро в MST' },
+            { color: colors.edgeRejected, label: 'Отклоненное ребро' },
+            { color: colors.edgeActive, label: 'Текущее ребро' },
+            { color: colors.edgeDefault, label: 'Непроверенное ребро' }
+        ]);
+    }
+    
+    // Создание шагов анимации
+    function createAnimationSteps(result) {
+        animationSteps = [];
+        
+        // Начальный шаг
+        animationSteps.push({
+            description: "Начало алгоритма Краскала. Сортируем рёбра по весу.",
+            nodeUpdates: [],
+            edgeUpdates: []
+        });
+        
+        // Шаги обработки рёбер
+        if (result.steps && result.steps.length > 0) {
+            const sortedEdges = [...result.steps].sort((a, b) => a.step - b.step);
+            
+            sortedEdges.forEach((step, index) => {
+                const from = step.edge.u;
+                const to = step.edge.v;
+                const weight = step.edge.weight;
+                
+                // Шаг: проверка ребра
+                animationSteps.push({
+                    description: `Проверяем ребро (${from} → ${to}) вес ${weight}`,
+                    nodeUpdates: [
+                        { id: from, changes: { color: colors.nodeCurrent } },
+                        { id: to, changes: { color: colors.nodeCurrent } }
+                    ],
+                    edgeUpdates: [
+                        {
+                            source: from,
+                            target: to,
+                            changes: {
+                                color: colors.edgeActive,
+                                status: 'active',
+                                width: 4
+                            }
+                        }
+                    ]
+                });
+                
+                if (step.action === 'added') {
+                    // Шаг: ребро добавлено в MST
+                    animationSteps.push({
+                        description: `✓ Ребро (${from} → ${to}) добавлено в MST`,
+                        nodeUpdates: [
+                            { id: from, changes: { color: colors.nodeDefault } },
+                            { id: to, changes: { color: colors.nodeDefault } }
+                        ],
+                        edgeUpdates: [
+                            {
+                                source: from,
+                                target: to,
+                                changes: {
+                                    color: colors.edgeInMST,
+                                    status: 'in-mst',
+                                    width: 3
+                                }
+                            }
+                        ]
+                    });
+                } else {
+                    // Шаг: ребро отклонено (создает цикл)
+                    animationSteps.push({
+                        description: `✗ Ребро (${from} → ${to}) отклонено (создает цикл)`,
+                        nodeUpdates: [
+                            { id: from, changes: { color: colors.nodeDefault } },
+                            { id: to, changes: { color: colors.nodeDefault } }
+                        ],
+                        edgeUpdates: [
+                            {
+                                source: from,
+                                target: to,
+                                changes: {
+                                    color: colors.edgeRejected,
+                                    status: 'rejected',
+                                    width: 2
+                                }
+                            }
+                        ]
+                    });
+                }
+            });
+        }
+        
+        // Показываем итоговый MST
+        if (result.mst_edges && result.mst_edges.length > 0) {
+            const mstEdges = result.mst_edges.map(e => ({
+                source: e.u,
+                target: e.v,
+                changes: {
+                    color: colors.edgeInMST,
+                    status: 'in-mst',
+                    width: 3
+                }
+            }));
+            
+            animationSteps.push({
+                description: `✓ Минимальный остов построен. Общий вес: ${result.total_weight}`,
+                nodeUpdates: result.vertices?.map(v => ({
+                    id: v,
+                    changes: { color: colors.nodeProcessed }
+                })) || [],
+                edgeUpdates: mstEdges
+            });
+        }
+        
+        // Обновляем статистику
+        if (result.statistics) {
+            updateStats(result.statistics);
+        }
+        
+        // Применяем первый шаг
+        currentStep = 0;
+        applyStep(0);
+        updateProgress();
+    }
+    
+    document.addEventListener('DOMContentLoaded', function() {
+        setTimeout(() => loadExample('complex'), 100);
+    });
+</script>
+{% endblock %}

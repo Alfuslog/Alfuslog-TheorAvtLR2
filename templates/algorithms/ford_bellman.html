@@ -1,0 +1,364 @@
+<!-- templates/algorithms/bellman.html -->
+{% extends 'algorithms/base_algorithm.html' %}
+
+{% block title %}Алгоритм Форда-Беллмана - Алгоритмы на графах{% endblock %}
+
+{% block header_icon %}🔗{% endblock %}
+{% block header_title %}Алгоритм Форда-Беллмана{% endblock %}
+{% block complexity %}O(V·E){% endblock %}
+
+{% block description %}
+Алгоритм Форда-Беллмана — алгоритм поиска кратчайших путей из одной вершины во все остальные
+в графе с произвольными весами рёбер. Обнаруживает циклы отрицательного веса.
+{% endblock %}
+
+{% block explanation %}
+<div class="explanation-text">
+    Алгоритм Форда-Беллмана выполняет следующие шаги:
+</div>
+<div class="explanation-list">
+    <li>Инициализирует расстояния до всех вершин как бесконечность, кроме стартовой (0)</li>
+    <li>Выполняет V-1 итераций релаксации всех рёбер</li>
+    <li>На каждой итерации пытается улучшить расстояния</li>
+    <li>После V-1 итераций проверяет наличие циклов отрицательного веса</li>
+    <li>Если цикл найден, сообщает об этом</li>
+</div>
+{% endblock %}
+
+{% block input_form %}
+<div class="form-group">
+    <label for="graph-data">Данные графа (JSON):</label>
+    <textarea id="graph-data" rows="8" placeholder='{"edges": [[1,2,-3], [2,3,4], ...], "vertices": [1,2,3, ...]}'>
+{
+  "edges": [
+    [1, 2, 6],
+    [1, 3, 7],
+    [1, 4, 8],
+    [2, 3, -1],
+    [2, 5, 5],
+    [3, 4, -4],
+    [3, 5, 9],
+    [4, 2, 2],
+    [4, 5, -3],
+    [5, 1, 7],
+    [5, 3, -6]
+  ],
+  "vertices": [1, 2, 3, 4, 5]
+}
+    </textarea>
+    <div class="error" id="data-error"></div>
+</div>
+
+<div class="form-group">
+    <label for="start-vertex">Стартовая вершина:</label>
+    <input type="number" id="start-vertex" value="1" required>
+</div>
+
+<button class="btn btn-success" onclick="runAlgorithm()">
+    <span>🚀</span> Найти кратчайшие пути
+</button>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const algorithmName = 'bellman';
+    
+    async function loadExample(type) {
+        const examples = {
+            small: {
+                edges: [[1,2,4], [1,3,2], [2,3,-1], [2,4,3], [3,4,1]],
+                vertices: [1,2,3,4]
+            },
+            medium: {
+                edges: [
+                    [1,2,6], [1,3,7],
+                    [2,4,5], [2,5,8],
+                    [3,2,-2], [3,5,9],
+                    [4,3,-3], [4,5,4],
+                    [5,1,2]
+                ],
+                vertices: [1,2,3,4,5]
+            },
+            complex: {
+                edges: [
+                    [1,2,6], [1,3,7],
+                    [1,4,8], [2,3,-1],
+                    [2,5,5], [3,4,-4],
+                    [3,5,9], [4,2,2],
+                    [4,5,-3], [5,1,7],
+                    [5,3,-6]
+                ],
+                vertices: [1,2,3,4,5]
+            }
+        };
+        
+        const example = examples[type];
+        if (example) {
+            document.getElementById('graph-data').value = JSON.stringify(example, null, 2);
+            document.getElementById('data-error').textContent = '';
+        }
+    }
+    
+    async function runAlgorithm() {
+        try {
+            showLoading(true);
+            clearActionLog();
+            
+            const graphDataText = document.getElementById('graph-data').value;
+            let data;
+            try {
+                data = JSON.parse(graphDataText);
+            } catch (e) {
+                throw new Error('Неверный формат JSON: ' + e.message);
+            }
+            
+            data.start_vertex = parseInt(document.getElementById('start-vertex').value);
+            
+            const response = await fetch('/api/bellman/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify(data)
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                algorithmResult = result.result;
+                displayResults(algorithmResult);
+                initVisualization(algorithmResult);
+                createAnimationSteps(algorithmResult);
+            } else {
+                throw new Error(result.error);
+            }
+            
+        } catch (error) {
+            document.getElementById('data-error').textContent = error.message;
+            showError(error.message);
+        } finally {
+            showLoading(false);
+        }
+    }
+    
+    function displayResults(result) {
+        const container = document.getElementById('results-container');
+        let html = '';
+        
+        html += `
+            <div class="result-item">
+                <div class="result-title">📊 Кратчайшие расстояния</div>
+                <div class="result-value">
+${JSON.stringify(result.distances, null, 2)}
+                </div>
+            </div>
+        `;
+        
+        if (result.has_negative_cycle) {
+            html += `
+                <div class="result-item" style="border-left-color: #f56565;">
+                    <div class="result-title">⚠️ Обнаружен цикл отрицательного веса!</div>
+                    <div class="result-value">
+Цикл: ${JSON.stringify(result.negative_cycle || [])}
+                    </div>
+                </div>
+            `;
+        } else {
+            html += `
+                <div class="result-item">
+                    <div class="result-title">🛣 Кратчайшие пути</div>
+                    <div class="result-value">
+${JSON.stringify(result.shortest_paths || {}, null, 2)}
+                    </div>
+                </div>
+            `;
+        }
+        
+        container.innerHTML = html;
+    }
+    
+    function initVisualization(result) {
+        const graphData = {
+            vertices: result.visualization?.nodes || result.vertices || [],
+            edges: result.visualization?.edges || result.edges || []
+        };
+        
+        initGraphVisualization(graphData);
+        updateLegend([
+            { color: colors.nodeSource, label: 'Стартовая вершина' },
+            { color: colors.nodeCurrent, label: 'Текущая вершина' },
+            { color: colors.nodeVisited, label: 'Обновленная вершина' },
+            { color: colors.edgeActive, label: 'Ребро релаксации' },
+            { color: '#f56565', label: 'Отрицательное ребро' },
+            { color: colors.edgeInPath, label: 'Ребро в кратчайшем пути' }
+        ]);
+    }
+    
+    function createAnimationSteps(result) {
+        animationSteps = [];
+        const startVertex = parseInt(document.getElementById('start-vertex').value);
+        
+        // Шаг 1: Инициализация
+        animationSteps.push({
+            description: "Инициализация: все расстояния = ∞, кроме стартовой вершины = 0",
+            nodeUpdates: result.vertices.map(v => ({
+                id: v,
+                changes: {
+                    color: v === startVertex ? colors.nodeSource : colors.nodeDefault,
+                    distance: v === startVertex ? 0 : Infinity,
+                    predecessor: null
+                }
+            })),
+            edgeUpdates: []
+        });
+        
+        // Шаги релаксации (итерации)
+        if (result.iterations && result.iterations.length > 0) {
+            result.iterations.forEach((iteration, iterIndex) => {
+                animationSteps.push({
+                    description: `Итерация ${iteration.iteration}: начало`,
+                    nodeUpdates: [],
+                    edgeUpdates: []
+                });
+                
+                // Показываем текущие расстояния
+                if (iteration.distances) {
+                    const updates = Object.entries(iteration.distances)
+                        .filter(([v, d]) => d !== null)
+                        .map(([v, d]) => ({
+                            id: parseInt(v),
+                            changes: { distance: d === Infinity ? Infinity : d }
+                        }));
+                    
+                    animationSteps.push({
+                        description: `Текущие расстояния после ${iteration.iteration} итерации`,
+                        nodeUpdates: updates,
+                        edgeUpdates: []
+                    });
+                }
+                
+                // Показываем изменения на этой итерации
+                if (iteration.changes && iteration.changes.length > 0) {
+                    iteration.changes.forEach(change => {
+                        const from = change.old_predecessor;
+                        const to = change.vertex;
+                        
+                        if (from && to) {
+                            // Находим ребро
+                            animationSteps.push({
+                                description: `Релаксация: обновляем расстояние до ${to} через ${from} (${change.old_distance || '∞'} → ${change.new_distance})`,
+                                nodeUpdates: [
+                                    { id: to, changes: { color: colors.nodeVisited } },
+                                    { id: from, changes: { color: colors.nodeCurrent } }
+                                ],
+                                edgeUpdates: [
+                                    {
+                                        source: from,
+                                        target: to,
+                                        changes: {
+                                            color: colors.edgeActive,
+                                            status: 'active',
+                                            width: 4
+                                        }
+                                    }
+                                ]
+                            });
+                        }
+                    });
+                }
+            });
+        }
+        
+        // Проверка на циклы отрицательного веса
+        if (result.has_negative_cycle) {
+            animationSteps.push({
+                description: "Проверка: обнаружен цикл отрицательного веса!",
+                nodeUpdates: [],
+                edgeUpdates: []
+            });
+            
+            if (result.negative_cycle && result.negative_cycle.length > 0) {
+                // Подсвечиваем цикл
+                const cycleEdges = [];
+                for (let i = 0; i < result.negative_cycle.length; i++) {
+                    const from = result.negative_cycle[i];
+                    const to = result.negative_cycle[(i + 1) % result.negative_cycle.length];
+                    cycleEdges.push({
+                        source: from,
+                        target: to,
+                        changes: {
+                            color: '#f56565',
+                            status: 'negative-cycle',
+                            width: 5
+                        }
+                    });
+                }
+                
+                animationSteps.push({
+                    description: `Цикл отрицательного веса: ${JSON.stringify(result.negative_cycle)}`,
+                    nodeUpdates: result.negative_cycle.map(v => ({
+                        id: v,
+                        changes: { color: '#f56565' }
+                    })),
+                    edgeUpdates: cycleEdges
+                });
+            }
+        } else {
+            // Показываем кратчайшие пути
+            animationSteps.push({
+                description: "✓ Циклов отрицательного веса не обнаружено",
+                nodeUpdates: [],
+                edgeUpdates: []
+            });
+            
+            if (result.shortest_paths) {
+                Object.entries(result.shortest_paths).forEach(([target, path]) => {
+                    if (path && path.length > 1) {
+                        const edges = [];
+                        for (let i = 0; i < path.length - 1; i++) {
+                            edges.push({
+                                source: path[i],
+                                target: path[i + 1],
+                                changes: {
+                                    color: colors.edgeInPath,
+                                    status: 'in-path',
+                                    width: 3
+                                }
+                            });
+                        }
+                        
+                        animationSteps.push({
+                            description: `Кратчайший путь до ${target}: ${JSON.stringify(path)}`,
+                            nodeUpdates: [],
+                            edgeUpdates: edges
+                        });
+                    }
+                });
+            }
+        }
+        
+        // Финальный шаг
+        animationSteps.push({
+            description: `Алгоритм завершён. ${result.has_negative_cycle ? 
+                'Обнаружен цикл отрицательного веса.' : 
+                'Кратчайшие пути найдены.'}`,
+            nodeUpdates: [],
+            edgeUpdates: []
+        });
+        
+        // Обновляем статистику
+        if (result.statistics) {
+            updateStats(result.statistics);
+        }
+        
+        currentStep = 0;
+        applyStep(0);
+        updateProgress();
+    }
+    
+    document.addEventListener('DOMContentLoaded', function() {
+        setTimeout(() => loadExample('complex'), 100);
+    });
+</script>
+{% endblock %}

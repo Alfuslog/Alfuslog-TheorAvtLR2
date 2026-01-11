@@ -1,0 +1,525 @@
+{% extends 'algorithms/base_algorithm.html' %}
+
+{% block title %}Сильно связные компоненты{% endblock %}
+
+{% block header %}Алгоритм Косарайю - Сильно связные компоненты{% endblock %}
+
+{% block description %}
+Нахождение сильно связных компонент в ориентированном графе с помощью алгоритма Косарайю
+{% endblock %}
+
+{% block input_form %}
+<div class="form-group">
+    <label for="graphInput">Ввод графа (JSON):</label>
+    <textarea id="graphInput" rows="12" placeholder='{
+  "edges": [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+    [2, 3],
+    [3, 4],
+    [4, 5],
+    [5, 3],
+    [5, 6],
+    [6, 7],
+    [7, 8],
+    [8, 6]
+  ],
+  "vertices": [0, 1, 2, 3, 4, 5, 6, 7, 8]
+}'></textarea>
+    <small>Формат: {"edges": [[начало, конец], ...], "vertices": [...]}</small>
+</div>
+
+<div class="form-group">
+    <button class="btn btn-secondary" onclick="loadExample()">Загрузить пример</button>
+</div>
+
+<div class="form-group">
+    <button class="btn btn-success" onclick="runSCC()">Найти сильно связные компоненты</button>
+</div>
+{% endblock %}
+
+{% block results %}
+<p>Здесь будут отображены результаты поиска сильно связных компонент...</p>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Визуализатор для алгоритма сильно связных компонент
+    class SCCVisualizer extends BaseVisualizer {
+        constructor() {
+            super();
+            this.components = [];
+            this.componentMap = {};
+            this.condensationGraph = [];
+            this.steps = [];
+            
+            this.colors = [
+                '#667eea', '#f56565', '#48bb78', '#ed8936', '#9f7aea',
+                '#4299e1', '#f687b3', '#38a169', '#ecc94b', '#a0aec0'
+            ];
+            
+            this.nodeRadius = 25;
+            this.init();
+        }
+        
+        init() {
+            window.addEventListener('resize', () => {
+                this.width = this.canvas.width = this.canvas.parentElement.clientWidth - 40;
+                this.height = this.canvas.height = this.canvas.parentElement.clientHeight - 80;
+                this.draw();
+            });
+            
+            this.updateLegend([
+                { color: '#667eea', label: 'Компонента 1' },
+                { color: '#f56565', label: 'Компонента 2' },
+                { color: '#48bb78', label: 'Компонента 3' },
+                { color: '#ed8936', label: 'Компонента 4' },
+                { color: '#9f7aea', label: 'Компонента 5' }
+            ]);
+        }
+        
+        setData(graphData, sccResult) {
+            this.graphData = graphData;
+            this.result = sccResult;
+            this.components = sccResult.components || [];
+            this.componentMap = sccResult.vertex_component || {};
+            this.condensationGraph = sccResult.condensation_graph || [];
+            this.componentSizes = sccResult.component_sizes || [];
+            
+            // Строим узлы из вершин
+            this.nodes = [];
+            const vertices = graphData.vertices || this.extractVertices(graphData.edges);
+            
+            // Располагаем узлы по компонентам
+            const componentPositions = this.calculateComponentPositions();
+            
+            vertices.forEach(vertex => {
+                const componentId = this.componentMap[vertex] || 0;
+                const componentPos = componentPositions[componentId] || { x: this.width/2, y: this.height/2 };
+                
+                // Случайное смещение внутри компоненты
+                const offsetX = (Math.random() - 0.5) * 100;
+                const offsetY = (Math.random() - 0.5) * 100;
+                
+                this.nodes.push({
+                    id: vertex,
+                    label: String(vertex),
+                    x: componentPos.x + offsetX,
+                    y: componentPos.y + offsetY,
+                    component: componentId,
+                    color: this.colors[componentId % this.colors.length]
+                });
+            });
+            
+            // Строим все ребра
+            this.edges = (graphData.edges || []).map(edge => ({
+                id: `${edge[0]}-${edge[1]}`,
+                from: edge[0],
+                to: edge[1],
+                intraComponent: this.componentMap[edge[0]] === this.componentMap[edge[1]],
+                componentFrom: this.componentMap[edge[0]] || 0,
+                componentTo: this.componentMap[edge[1]] || 0
+            }));
+            
+            // Генерируем шаги анимации
+            this.generateAnimationSteps();
+            
+            // Обновляем статистику
+            this.updateStats({
+                'Вершин': vertices.length,
+                'Ребер': this.edges.length,
+                'Компонент': this.components.length,
+                'Самая большая': Math.max(...this.componentSizes) || 0
+            });
+            
+            this.draw();
+        }
+        
+        extractVertices(edges) {
+            const vertices = new Set();
+            edges.forEach(edge => {
+                vertices.add(edge[0]);
+                vertices.add(edge[1]);
+            });
+            return Array.from(vertices).sort((a, b) => a - b);
+        }
+        
+        calculateComponentPositions() {
+            const positions = {};
+            const componentCount = this.components.length;
+            const radius = Math.min(this.width, this.height) / 3;
+            const centerX = this.width / 2;
+            const centerY = this.height / 2;
+            
+            for (let i = 0; i < componentCount; i++) {
+                const angle = (i * 2 * Math.PI) / componentCount;
+                const distance = radius * (0.5 + Math.random() * 0.5);
+                positions[i] = {
+                    x: centerX + distance * Math.cos(angle),
+                    y: centerY + distance * Math.sin(angle)
+                };
+            }
+            
+            return positions;
+        }
+        
+        generateAnimationSteps() {
+            this.animationSteps = [];
+            
+            // Шаг 0: начальное состояние
+            this.animationSteps.push({
+                description: 'Исходный граф',
+                highlightedComponents: [],
+                highlightedEdges: [],
+                step: 0
+            });
+            
+            // Шаги обхода компонент
+            for (let i = 0; i < this.components.length; i++) {
+                const component = this.components[i];
+                
+                this.animationSteps.push({
+                    description: `Обнаружение компоненты ${i+1} (${component.length} вершин)`,
+                    highlightedComponents: [i],
+                    highlightedEdges: this.getIntraComponentEdges(i),
+                    step: i + 1
+                });
+            }
+            
+            // Финальный шаг
+            this.animationSteps.push({
+                description: `Найдено ${this.components.length} сильно связных компонент`,
+                highlightedComponents: Array.from({ length: this.components.length }, (_, i) => i),
+                highlightedEdges: [],
+                step: this.components.length + 1
+            });
+        }
+        
+        getIntraComponentEdges(componentId) {
+            return this.edges
+                .filter(edge => edge.intraComponent && edge.componentFrom === componentId)
+                .map(edge => edge.id);
+        }
+        
+        draw() {
+            super.draw();
+            const step = this.animationSteps[this.currentStep];
+            
+            // Рисуем ребра
+            this.edges.forEach(edge => {
+                const fromNode = this.nodes.find(n => n.id === edge.from);
+                const toNode = this.nodes.find(n => n.id === edge.to);
+                
+                if (!fromNode || !toNode) return;
+                
+                // Определяем цвет ребра
+                let color = edge.intraComponent ? fromNode.color : '#a0aec0';
+                let lineWidth = edge.intraComponent ? 3 : 1;
+                let isHighlighted = step && step.highlightedEdges.includes(edge.id);
+                
+                if (isHighlighted) {
+                    lineWidth = 4;
+                }
+                
+                this.drawEdge(fromNode, toNode, color, lineWidth, !edge.intraComponent);
+            });
+            
+            // Рисуем узлы
+            this.nodes.forEach(node => {
+                const isHighlighted = step && step.highlightedComponents.includes(node.component);
+                const color = isHighlighted ? node.color : this.mixColor(node.color, '#ffffff', 0.5);
+                
+                this.drawNode(node, color, node.component);
+            });
+            
+            // Рисуем границу компонент
+            if (step && step.highlightedComponents.length > 0) {
+                this.drawComponentBorders(step.highlightedComponents);
+            }
+            
+            // Отображаем информацию о текущем шаге
+            if (step) {
+                this.drawStepInfo(step.description, step.step);
+            }
+        }
+        
+        mixColor(color1, color2, ratio) {
+            const hex = color => color.replace('#', '');
+            const hex1 = hex(color1);
+            const hex2 = hex(color2);
+            
+            const r = Math.round(parseInt(hex1.substring(0, 2), 16) * ratio + 
+                               parseInt(hex2.substring(0, 2), 16) * (1 - ratio));
+            const g = Math.round(parseInt(hex1.substring(2, 4), 16) * ratio + 
+                               parseInt(hex2.substring(2, 4), 16) * (1 - ratio));
+            const b = Math.round(parseInt(hex1.substring(4, 6), 16) * ratio + 
+                               parseInt(hex2.substring(4, 6), 16) * (1 - ratio));
+            
+            return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+        }
+        
+        drawNode(node, color, componentId) {
+            // Основной круг
+            this.ctx.beginPath();
+            this.ctx.arc(node.x, node.y, this.nodeRadius, 0, Math.PI * 2);
+            this.ctx.fillStyle = color;
+            this.ctx.fill();
+            this.ctx.strokeStyle = '#5a67d8';
+            this.ctx.lineWidth = 2;
+            this.ctx.stroke();
+            
+            // Метка вершины
+            this.ctx.fillStyle = 'white';
+            this.ctx.font = 'bold 16px Arial';
+            this.ctx.textAlign = 'center';
+            this.ctx.textBaseline = 'middle';
+            this.ctx.fillText(node.label, node.x, node.y);
+            
+            // Номер компоненты
+            this.ctx.fillStyle = '#4a5568';
+            this.ctx.font = '12px Arial';
+            this.ctx.textAlign = 'center';
+            this.ctx.textBaseline = 'top';
+            this.ctx.fillText(`C${componentId + 1}`, node.x, node.y + this.nodeRadius + 5);
+        }
+        
+        drawEdge(fromNode, toNode, color, width = 2, dashed = false) {
+            // Стрелка
+            const angle = Math.atan2(toNode.y - fromNode.y, toNode.x - fromNode.x);
+            const arrowLength = 15;
+            const arrowAngle = Math.PI / 6;
+            
+            // Линия до начала стрелки
+            const endX = toNode.x - (this.nodeRadius + arrowLength) * Math.cos(angle);
+            const endY = toNode.y - (this.nodeRadius + arrowLength) * Math.sin(angle);
+            
+            this.ctx.beginPath();
+            this.ctx.moveTo(fromNode.x, fromNode.y);
+            this.ctx.lineTo(endX, endY);
+            this.ctx.strokeStyle = color;
+            this.ctx.lineWidth = width;
+            
+            if (dashed) {
+                this.ctx.setLineDash([5, 5]);
+            }
+            
+            this.ctx.stroke();
+            this.ctx.setLineDash([]);
+            
+            // Стрелка
+            this.ctx.beginPath();
+            this.ctx.moveTo(toNode.x, toNode.y);
+            this.ctx.lineTo(
+                toNode.x - arrowLength * Math.cos(angle - arrowAngle),
+                toNode.y - arrowLength * Math.sin(angle - arrowAngle)
+            );
+            this.ctx.lineTo(
+                toNode.x - arrowLength * Math.cos(angle + arrowAngle),
+                toNode.y - arrowLength * Math.sin(angle + arrowAngle)
+            );
+            this.ctx.closePath();
+            this.ctx.fillStyle = color;
+            this.ctx.fill();
+        }
+        
+        drawComponentBorders(componentIds) {
+            componentIds.forEach(componentId => {
+                const componentNodes = this.nodes.filter(n => n.component === componentId);
+                if (componentNodes.length === 0) return;
+                
+                // Находим ограничивающий прямоугольник
+                const xs = componentNodes.map(n => n.x);
+                const ys = componentNodes.map(n => n.y);
+                const minX = Math.min(...xs) - 40;
+                const maxX = Math.max(...xs) + 40;
+                const minY = Math.min(...ys) - 40;
+                const maxY = Math.max(...ys) + 40;
+                
+                // Рисуем закругленный прямоугольник
+                const color = this.colors[componentId % this.colors.length];
+                this.ctx.strokeStyle = color;
+                this.ctx.lineWidth = 3;
+                this.ctx.setLineDash([10, 5]);
+                
+                const radius = 20;
+                this.ctx.beginPath();
+                this.ctx.moveTo(minX + radius, minY);
+                this.ctx.lineTo(maxX - radius, minY);
+                this.ctx.quadraticCurveTo(maxX, minY, maxX, minY + radius);
+                this.ctx.lineTo(maxX, maxY - radius);
+                this.ctx.quadraticCurveTo(maxX, maxY, maxX - radius, maxY);
+                this.ctx.lineTo(minX + radius, maxY);
+                this.ctx.quadraticCurveTo(minX, maxY, minX, maxY - radius);
+                this.ctx.lineTo(minX, minY + radius);
+                this.ctx.quadraticCurveTo(minX, minY, minX + radius, minY);
+                this.ctx.closePath();
+                this.ctx.stroke();
+                this.ctx.setLineDash([]);
+                
+                // Подпись компоненты
+                this.ctx.fillStyle = color;
+                this.ctx.font = 'bold 14px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'bottom';
+                this.ctx.fillText(`Компонента ${componentId + 1}`, (minX + maxX) / 2, minY - 10);
+            });
+        }
+        
+        drawStepInfo(description, step) {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            this.ctx.fillRect(10, 10, 500, 50);
+            
+            this.ctx.fillStyle = 'white';
+            this.ctx.font = '14px Arial';
+            this.ctx.textAlign = 'left';
+            this.ctx.textBaseline = 'top';
+            this.ctx.fillText(`Шаг: ${step}`, 20, 20);
+            this.ctx.fillText(description, 20, 40);
+        }
+    }
+
+    // Инициализация визуализатора
+    document.addEventListener('DOMContentLoaded', function() {
+        window.visualizer = new SCCVisualizer();
+    });
+
+    // Функции для работы с алгоритмом
+    function loadExample() {
+        const example = {
+            "edges": [
+                [0, 1],
+                [1, 2],
+                [2, 0],
+                [2, 3],
+                [3, 4],
+                [4, 5],
+                [5, 3],
+                [5, 6],
+                [6, 7],
+                [7, 8],
+                [8, 6]
+            ],
+            "vertices": [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        };
+        
+        document.getElementById('graphInput').value = JSON.stringify(example, null, 2);
+    }
+
+    async function runSCC() {
+        const graphInput = document.getElementById('graphInput').value;
+        
+        showLoading(true);
+        
+        try {
+            const graphData = JSON.parse(graphInput);
+            
+            // Отправляем запрос на сервер
+            const response = await fetch('/api/scc/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify(graphData)
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                // Устанавливаем данные в визуализатор
+                window.visualizer.setData(graphData, result.result);
+                
+                // Отображаем результаты
+                showSCCResults(result.result);
+            } else {
+                showError(result.error);
+            }
+        } catch (error) {
+            showError(error.message);
+        }
+    }
+
+    function showSCCResults(data) {
+        let html = '';
+        
+        // Основная информация
+        html += `
+            <div class="result-item">
+                <div class="result-title">Количество компонент:</div>
+                <div class="result-value">${data.count || 0}</div>
+            </div>
+            
+            <div class="result-item">
+                <div class="result-title">Состав компонент:</div>
+                <div class="result-value">
+        `;
+        
+        (data.components || []).forEach((component, index) => {
+            html += `Компонента ${index + 1}: ${JSON.stringify(component)}<br>`;
+        });
+        
+        html += `
+                </div>
+            </div>
+        `;
+        
+        // Принадлежность вершин к компонентам
+        html += `
+            <div class="result-item">
+                <div class="result-title">Принадлежность вершин:</div>
+                <div class="result-value">
+        `;
+        
+        for (const [vertex, component] of Object.entries(data.vertex_component || {})) {
+            html += `Вершина ${vertex} → Компонента ${component + 1}<br>`;
+        }
+        
+        html += `
+                </div>
+            </div>
+        `;
+        
+        // Граф конденсации
+        if (data.condensation_graph) {
+            html += `
+                <div class="result-item">
+                    <div class="result-title">Граф конденсации:</div>
+                    <div class="result-value">
+            `;
+            
+            data.condensation_graph.forEach((adjacent, index) => {
+                if (adjacent.length > 0) {
+                    html += `Компонента ${index + 1} → ${adjacent.map(c => c + 1).join(', ')}<br>`;
+                }
+            });
+            
+            html += `
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Размеры компонент
+        if (data.component_sizes) {
+            html += `
+                <div class="result-item">
+                    <div class="result-title">Размеры компонент:</div>
+                    <div class="result-value">
+            `;
+            
+            data.component_sizes.forEach((size, index) => {
+                html += `Компонента ${index + 1}: ${size} вершин<br>`;
+            });
+            
+            html += `
+                    </div>
+                </div>
+            `;
+        }
+        
+        document.getElementById('results-container').innerHTML = html;
+        showLoading(false);
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Все алгоритмы</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            margin-bottom: 40px;
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            color: #4a5568;
+            margin-bottom: 10px;
+        }
+        
+        .back-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: #667eea;
+            text-decoration: none;
+            font-weight: bold;
+        }
+        
+        .back-link:hover {
+            text-decoration: underline;
+        }
+        
+        .algorithms-table {
+            background: white;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        thead {
+            background: #4a5568;
+            color: white;
+        }
+        
+        th {
+            padding: 20px;
+            text-align: left;
+            font-weight: 600;
+        }
+        
+        td {
+            padding: 20px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        
+        tr:last-child td {
+            border-bottom: none;
+        }
+        
+        tr:hover {
+            background: #f7fafc;
+        }
+        
+        .algorithm-link {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        
+        .algorithm-link:hover {
+            text-decoration: underline;
+        }
+        
+        .tag {
+            display: inline-block;
+            padding: 5px 10px;
+            background: #e2e8f0;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: #4a5568;
+        }
+        
+        .complexity {
+            font-family: monospace;
+            background: #edf2f7;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <a href="{% url 'index' %}" class="back-link">← На главную</a>
+            <h1>📚 Все алгоритмы</h1>
+            <p>Выберите алгоритм для подробного изучения и визуализации</p>
+        </header>
+        
+        <div class="algorithms-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Алгоритм</th>
+                        <th>Описание</th>
+                        <th>Сложность</th>
+                        <th>Категория</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            <a href="{% url 'algorithm_page' 'dfs' %}" class="algorithm-link">
+                                🔍 Поиск в глубину (DFS)
+                            </a>
+                        </td>
+                        <td>Алгоритм поиска в глубину с классификацией дуг и рёбер</td>
+                        <td><span class="complexity">O(V + E)</span></td>
+                        <td><span class="tag">Обход графа</span></td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <a href="{% url 'algorithm_page' 'kruskal' %}" class="algorithm-link">
+                                🌳 Алгоритм Краскала
+                            </a>
+                        </td>
+                        <td>Построение минимального остовного дерева</td>
+                        <td><span class="complexity">O(E log E)</span></td>
+                        <td><span class="tag">Остовные деревья</span></td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <a href="{% url 'algorithm_page' 'bellman' %}" class="algorithm-link">
+                                🔗 Алгоритм Форда-Беллмана
+                            </a>
+                        </td>
+                        <td>Поиск кратчайших путей с отрицательными весами</td>
+                        <td><span class="complexity">O(V * E)</span></td>
+                        <td><span class="tag">Кратчайшие пути</span></td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <a href="{% url 'algorithm_page' 'maxflow' %}" class="algorithm-link">
+                                💧 Максимальный поток
+                            </a>
+                        </td>
+                        <td>Алгоритм проталкивания предпотока</td>
+                        <td><span class="complexity">O(V³)</span></td>
+                        <td><span class="tag">Теория потоков</span></td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <a href="{% url 'algorithm_page' 'scc' %}" class="algorithm-link">
+                                🔗 Компоненты сильной связности
+                            </a>
+                        </td>
+                        <td>Алгоритм Косарайю для нахождения SCC</td>
+                        <td><span class="complexity">O(V + E)</span></td>
+                        <td><span class="tag">Структура графа</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <div style="margin-top: 40px;">
+            <h2>📋 Как использовать</h2>
+            <p style="margin-top: 10px; line-height: 1.6;">
+                1. Перейдите на страницу нужного алгоритма<br>
+                2. Загрузите пример данных или вставьте свой граф в формате JSON<br>
+                3. Нажмите "Запустить алгоритм"<br>
+                4. Изучите результаты и визуализацию<br>
+                5. Используйте кнопки управления для анимации процесса
+            </p>
+            
+            <h2 style="margin-top: 30px;">📝 Формат данных</h2>
+            <p style="margin-top: 10px; line-height: 1.6;">
+                Граф передается в формате JSON:<br>
+                <code>
+                    {<br>
+                    &nbsp;&nbsp;"edges": [[1, 2, 1], [2, 3, 2], ...],<br>
+                    &nbsp;&nbsp;"vertices": [1, 2, 3, ...]<br>
+                    }<br>
+                </code>
+                Для каждого алгоритма можно использовать пример данных.
+            </p>
+        </div>
+    </div>
+</body>
+</html>
